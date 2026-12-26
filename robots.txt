@@ -1,4 +1,5 @@
 User-agent: *
 Allow: /
 Disallow: /walkthrough/
+Disallow: /launch-kit/
 Sitemap: https://grandpajackai.github.io/united-phone-lab-showcase/sitemap.xml
