@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+Disallow: /walkthrough/
+Sitemap: https://grandpajackai.github.io/united-phone-lab-showcase/sitemap.xml
