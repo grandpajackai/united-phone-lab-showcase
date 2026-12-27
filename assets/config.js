@@ -2,7 +2,7 @@
    Fill the empty slots below. Leave a slot as "" until it is ready. */
 window.UPL_CONFIG = {
   /* Google Analytics 4 measurement ID, e.g. "G-XXXXXXXXXX". Leave empty to skip GA4. */
-  ga4MeasurementId: "",
+  ga4MeasurementId: "G-J6KG3WY8DD",
 
   /* JSON POST URL that receives contact-form leads. Leave empty until the destination is chosen.
      When empty, the form will not show a success message and will ask the visitor to call or text. */
