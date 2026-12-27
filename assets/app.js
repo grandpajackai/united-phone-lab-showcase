@@ -371,14 +371,14 @@
         return;
       }
 
-      if (!draft.device || !draft.issue || (modelRequired && !draft.model)) {
+      if (!draft.device || !draft.model || !draft.issue) {
         setStatus(
           status,
           "error",
           "<p>" +
             (isEs
-              ? "Elige el problema a reparar."
-              : "Please choose what needs repair.") +
+              ? "Completa el dispositivo, modelo y qué le pasa."
+              : "Please complete the device, model, and what's wrong.") +
             "</p>"
         );
         return;
@@ -425,12 +425,14 @@
         setStatus(status, "success", successMessage(isEs, draft.name));
         form.reset();
         var deviceField = form.querySelector('[name="device"]');
-        if (deviceField && form.getAttribute("data-default-device")) {
-          deviceField.value = form.getAttribute("data-default-device");
+        var defaultDevice = form.getAttribute("data-default-device") || "";
+        if (deviceField && defaultDevice) {
+          deviceField.value = defaultDevice;
         }
-        $all("[data-issue-chip]", form).forEach(function (chip) {
-          chip.classList.remove("selected");
-        });
+        var modelField = form.querySelector('[name="model"]');
+        if (modelField && modelField.defaultValue) {
+          modelField.value = modelField.defaultValue;
+        }
         refreshSms();
       } catch (_) {
         setStatus(status, "error", fallbackMessage(isEs, smsBody));
@@ -443,17 +445,35 @@
     });
   }
 
-  function maybeLoadGa4() {
+  function ga4Id() {
     var id = String(cfg.ga4MeasurementId || "").trim();
-    if (!id || id.indexOf("G-") !== 0) return;
-    if (typeof window.gtag === "function") {
-      window.gtag("config", id);
-    }
+    return id.indexOf("G-") === 0 ? id : "";
+  }
+
+  function maybeLoadGa4() {
+    var id = ga4Id();
+    if (!id || typeof window.gtag !== "function") return;
+    window.gtag("config", id);
+  }
+
+  function trackTextClick(href) {
+    var id = ga4Id();
+    if (!id || typeof window.gtag !== "function") return;
+    window.gtag("event", "text_click", {
+      send_to: id,
+      link_url: href || "",
+      page_path: currentPagePath()
+    });
   }
 
   document.addEventListener("DOMContentLoaded", function () {
     maybeLoadGa4();
     lockSmsLinks();
+    document.addEventListener("click", function (e) {
+      var link = e.target.closest && e.target.closest('a[href^="sms:"]');
+      if (!link) return;
+      trackTextClick(link.getAttribute("href") || "");
+    });
     var attr = captureAttribution();
     $all("[data-quote-form]").forEach(function (form) {
       initQuoteForm(form, attr);
