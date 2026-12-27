@@ -15,7 +15,7 @@
     "utm_term",
     "utm_content"
   ];
-  var LEAD_TIMEOUT_MS = 12000;
+  var LEAD_TIMEOUT_MS = 20000;
   var formConversionFired = false;
 
   function $(sel, root) {

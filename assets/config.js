@@ -6,7 +6,7 @@ window.UPL_CONFIG = {
 
   /* JSON POST URL that receives contact-form leads. Leave empty until the destination is chosen.
      When empty, the form will not show a success message and will ask the visitor to call or text. */
-  leadEndpoint: "",
+  leadEndpoint: "https://script.google.com/macros/s/AKfycbyG4X4cKb2w6jUJIDOZv8qj7jmj3DC415germ1MVIIX9A93dBYrkpQt4Uv5cc-3XPXh/exec",
 
   googleAdsId: "AW-18084423908",
   callConversionId: "AW-18084423908/vwHYCLu7vuccEOTRqa9D",
