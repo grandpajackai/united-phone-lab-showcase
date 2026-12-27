@@ -1,40 +1,123 @@
-/* United Phone Lab — 2-Tap Repair Estimator, GCLID/UTM OCI Attribution & Interactive Tabs */
+/* United Phone Lab — tracking helpers, attribution, and quote-form delivery */
 (function () {
-  const ATTR_KEY = "upl_attribution";
-  const ATTR_PARAMS = [
+  var cfg = window.UPL_CONFIG || {};
+  var PHONE_DISPLAY = cfg.phoneDisplay || "(786) 575-2629";
+  var PHONE_TEL = cfg.phoneTel || "+17865752629";
+  var SMS_NUMBER = "+17865752629";
+  var ATTR_KEY = "upl_attribution";
+  var ATTR_PARAMS = [
     "gclid",
-    "wbraid",
     "gbraid",
+    "wbraid",
     "utm_source",
     "utm_medium",
     "utm_campaign",
     "utm_term",
     "utm_content"
   ];
+  var LEAD_TIMEOUT_MS = 20000;
+  var formConversionFired = false;
+
+  function $(sel, root) {
+    return (root || document).querySelector(sel);
+  }
+
+  function $all(sel, root) {
+    return Array.prototype.slice.call((root || document).querySelectorAll(sel));
+  }
+
+  function digitsOnly(value) {
+    return String(value || "").replace(/\D/g, "");
+  }
+
+  function escapeHtml(value) {
+    return String(value || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function normalizePhone(value) {
+    var digits = digitsOnly(value);
+    if (digits.length === 11 && digits.charAt(0) === "1") digits = digits.slice(1);
+    if (digits.length !== 10) return null;
+    if (digits.charAt(0) === "0" || digits.charAt(0) === "1") return null;
+    return {
+      e164: "+1" + digits,
+      national: digits,
+      display: "(" + digits.slice(0, 3) + ") " + digits.slice(3, 6) + "-" + digits.slice(6)
+    };
+  }
+
+  function activePhone() {
+    return window.UPL_ACTIVE_PHONE || { display: PHONE_DISPLAY, tel: PHONE_TEL };
+  }
+
+  function lockSmsLinks() {
+    $all('a[href^="sms:"]').forEach(function (el) {
+      var href = el.getAttribute("href") || "";
+      var queryIndex = href.indexOf("?");
+      var query = queryIndex >= 0 ? href.slice(queryIndex) : "";
+      el.setAttribute("href", "sms:" + SMS_NUMBER + query);
+    });
+  }
+
+  function applyPhoneSwap(formatted, mobile) {
+    var display = formatted || PHONE_DISPLAY;
+    var tel = mobile || PHONE_TEL;
+    if (tel && tel.indexOf("+") !== 0 && digitsOnly(tel).length === 10) {
+      tel = "+1" + digitsOnly(tel);
+    } else if (tel && tel.indexOf("+") !== 0 && digitsOnly(tel).length === 11) {
+      tel = "+" + digitsOnly(tel);
+    }
+    $all("[data-phone-display]").forEach(function (el) {
+      el.textContent = display;
+    });
+    $all('a[href^="tel:"]').forEach(function (el) {
+      el.setAttribute("href", "tel:" + tel);
+    });
+    lockSmsLinks();
+    window.UPL_ACTIVE_PHONE = { display: display, tel: tel };
+  }
+
+  window.UPL_APPLY_PHONE = applyPhoneSwap;
+  if (window.UPL_PHONE_SWAP) {
+    applyPhoneSwap(window.UPL_PHONE_SWAP.formatted, window.UPL_PHONE_SWAP.mobile);
+  }
 
   function captureAttribution() {
-    let existing = {};
+    var existing = {};
     try {
-      const raw = window.sessionStorage.getItem(ATTR_KEY);
-      if (raw) existing = JSON.parse(raw) || {};
-    } catch (_) {}
+      existing = JSON.parse(window.sessionStorage.getItem(ATTR_KEY) || "{}") || {};
+    } catch (_) {
+      existing = {};
+    }
 
-    const params = new URLSearchParams(window.location.search || "");
-    let hasNewParam = false;
-    const incoming = {};
-    ATTR_PARAMS.forEach((key) => {
-      const val = params.get(key);
-      if (val && val.trim()) {
-        incoming[key] = val.trim().slice(0, 160);
-        hasNewParam = true;
+    var params = new URLSearchParams(window.location.search || "");
+    var incoming = {};
+    var hasNew = false;
+    ATTR_PARAMS.forEach(function (key) {
+      var val = params.get(key);
+      if (val && String(val).trim()) {
+        incoming[key] = String(val).trim().slice(0, 180);
+        hasNew = true;
       }
     });
 
-    const record = Object.assign({}, existing, incoming);
-    if (!record.landing_page || hasNewParam) {
+    var record = {};
+    Object.keys(existing).forEach(function (k) {
+      record[k] = existing[k];
+    });
+    Object.keys(incoming).forEach(function (k) {
+      record[k] = incoming[k];
+    });
+
+    if (!record.landing_page || hasNew) {
       record.landing_page = window.location.pathname || "/";
     }
-    if (!record.captured_at || hasNewParam) {
+    if (!record.captured_at || hasNew) {
       record.captured_at = new Date().toISOString();
     }
 
@@ -46,444 +129,357 @@
     return record;
   }
 
-  function formatAttrDisplay(attr, isEs) {
-    const parts = [];
-    if (attr.gclid) parts.push("GCLID: " + attr.gclid);
-    if (attr.wbraid) parts.push("WBRAID: " + attr.wbraid);
-    if (attr.gbraid) parts.push("GBRAID: " + attr.gbraid);
-    if (attr.utm_source) parts.push("utm_source=" + attr.utm_source);
-    if (attr.utm_medium) parts.push("utm_medium=" + attr.utm_medium);
-    if (attr.utm_campaign) parts.push("utm_campaign=" + attr.utm_campaign);
-    if (attr.landing_page) {
-      parts.push((isEs ? "Página: " : "Landing: ") + attr.landing_page);
-    }
-    return parts.join(" · ");
+  function currentPagePath() {
+    return window.location.pathname || "/";
   }
 
-  function formatAttrSmsTag(attr, refId) {
-    const tags = [];
-    if (refId) tags.push("Ref: " + refId);
-    if (attr.gclid) tags.push("GCLID: " + attr.gclid);
-    if (attr.utm_source) tags.push("Src: " + attr.utm_source);
-    if (attr.utm_campaign) tags.push("Cmp: " + attr.utm_campaign);
-    if (!tags.length && attr.landing_page) tags.push("Page: " + attr.landing_page);
-    return tags.length ? " [" + tags.join(" | ") + "]" : "";
+  function smsHref(body) {
+    return "sms:" + SMS_NUMBER + "?&body=" + encodeURIComponent(body || "");
   }
 
-  const CATALOG_EN = {
-    iphone: {
-      label: "iPhone",
-      sub: "Screen · Battery · Port",
-      turnaround: "Same-day service (most screens & batteries while you wait)",
-      models: [
-        "iPhone 16 Pro Max / 16 Pro",
-        "iPhone 16 / 16 Plus",
-        "iPhone 15 Pro Max / 15 Pro",
-        "iPhone 15 / 15 Plus",
-        "iPhone 14 Series",
-        "iPhone 13 Series",
-        "iPhone 12 / 11 / SE / Other"
-      ],
-      issues: [
-        "Cracked / Black Screen",
-        "Battery Replacement",
-        "Charging Port",
-        "Back Glass",
-        "Front & Rear Camera",
-        "Water Damage",
-        "Power / Volume Buttons",
-        "Full Free Diagnostic"
-      ]
-    },
-    android: {
-      label: "Samsung & Android",
-      sub: "Galaxy · Pixel · Moto · LG",
-      turnaround: "Same-day service on stocked OEM-grade parts",
-      models: [
-        "Samsung Galaxy S24 / S24 Ultra",
-        "Samsung Galaxy S23 / S22 Series",
-        "Samsung Galaxy Z Fold / Flip",
-        "Samsung Galaxy Note Series",
-        "Samsung Galaxy A-Series",
-        "Google Pixel / Motorola / OnePlus / LG"
-      ],
-      issues: [
-        "Screen / OLED Replacement",
-        "Battery Replacement",
-        "USB-C Charging Port",
-        "Back Glass",
-        "Camera Lens / Module",
-        "Water Damage",
-        "Full Free Diagnostic"
-      ]
-    },
-    tablet: {
-      label: "iPad & Tablet",
-      sub: "iPad Pro · Air · Galaxy Tab",
-      turnaround: "Same-day service on most iPad screens & batteries",
-      models: [
-        "iPad Pro (11-inch / 12.9-inch / 13-inch)",
-        "iPad Air Series",
-        "iPad (9th / 10th Gen & Standard)",
-        "iPad mini",
-        "Samsung Galaxy Tab / Other Tablet"
-      ],
-      issues: [
-        "Cracked Screen / Digitizer",
-        "LCD / Display Replacement",
-        "Battery Replacement",
-        "Charging Port",
-        "No Power / Won't Charge",
-        "Full Free Diagnostic"
-      ]
-    },
-    laptop: {
-      label: "MacBook & Laptop",
-      sub: "Screens · Batteries · Boards",
-      turnaround: "Free same-day hardware diagnostic & fast bench turnaround",
-      models: [
-        "MacBook Pro (M1 / M2 / M3 / M4 / Intel)",
-        "MacBook Air (M1 / M2 / M3 / Intel)",
-        "iPad Pro / iPad Air / Standard iPad",
-        "Dell / HP / Lenovo / ASUS Laptop",
-        "Gaming Laptop / Other"
-      ],
-      issues: [
-        "Cracked Display / Screen",
-        "Battery Replacement",
-        "USB-C / Charging Port",
-        "Logic Board / No Power",
-        "Keyboard / Trackpad / Hinge",
-        "Liquid Spill Recovery",
-        "Full Free Diagnostic"
-      ]
-    },
-    console: {
-      label: "PS5 / Xbox / Switch",
-      sub: "HDMI Port · Overheating",
-      turnaround: "Precision bench HDMI & port repair — fast local turnaround",
-      models: [
-        "PlayStation 5 (Standard / Slim / Digital)",
-        "Xbox Series X / Series S",
-        "Nintendo Switch / Switch OLED",
-        "PlayStation 4 / Xbox One"
-      ],
-      issues: [
-        "HDMI Port Repair / No Signal",
-        "Overheating / Loud Fan Cleaning",
-        "No Power / Power Supply",
-        "USB / Charging Port",
-        "Disc Drive / Storage Issue",
-        "Full Free Diagnostic"
-      ]
-    },
-    microsoldering: {
-      label: "Micro-Soldering",
-      sub: "Logic Board · Water · Data",
-      turnaround: "Free same-day microscope board diagnostic",
-      models: [
-        "iPhone Logic Board",
-        "Samsung / Android Board",
-        "MacBook Logic Board",
-        "iPad Motherboard",
-        "PS5 / Console Motherboard"
-      ],
-      issues: [
-        "No Power / Motherboard Short",
-        "Water / Liquid Damage Recovery",
-        "Data Recovery (Dead Device)",
-        "Charging IC / Tristar / Audio IC",
-        "FPC Connector / Trace Repair"
-      ]
-    }
-  };
-
-  const CATALOG_ES = {
-    iphone: {
-      label: "iPhone",
-      sub: "Pantalla · Batería · Puerto",
-      turnaround: "Servicio el mismo día (la mayoría mientras esperas)",
-      models: [
-        "iPhone 16 Pro Max / 16 Pro",
-        "iPhone 16 / 16 Plus",
-        "iPhone 15 Pro Max / 15 Pro",
-        "iPhone 15 / 15 Plus",
-        "iPhone 14 Series",
-        "iPhone 13 Series",
-        "iPhone 12 / 11 / SE / Otro"
-      ],
-      issues: [
-        "Pantalla Rota / Negra",
-        "Cambio de Batería",
-        "Puerto de Carga",
-        "Cristal Trasero",
-        "Cámara Frontal / Trasera",
-        "Daño por Agua",
-        "Diagnóstico Gratis"
-      ]
-    },
-    android: {
-      label: "Samsung y Android",
-      sub: "Galaxy · Pixel · Moto · LG",
-      turnaround: "Servicio el mismo día con piezas grado OEM",
-      models: [
-        "Samsung Galaxy S24 / S24 Ultra",
-        "Samsung Galaxy S23 / S22",
-        "Samsung Galaxy Z Fold / Flip",
-        "Samsung Galaxy Serie A",
-        "Google Pixel / Motorola / LG / Xiaomi"
-      ],
-      issues: [
-        "Cambio de Pantalla",
-        "Cambio de Batería",
-        "Puerto de Carga USB-C",
-        "Cristal Trasero",
-        "Daño por Agua",
-        "Diagnóstico Gratis"
-      ]
-    },
-    tablet: {
-      label: "iPad y Tablet",
-      sub: "iPad Pro · Air · Galaxy Tab",
-      turnaround: "Reparación el mismo día en la mayoría de iPads",
-      models: ["iPad Pro", "iPad Air", "iPad Estándar / mini", "Samsung Galaxy Tab"],
-      issues: ["Pantalla Rota", "Batería", "Puerto de Carga", "No Enciende", "Diagnóstico Gratis"]
-    },
-    laptop: {
-      label: "MacBook y Laptop",
-      sub: "Pantallas · Baterías · Placa",
-      turnaround: "Diagnóstico de hardware gratis el mismo día",
-      models: ["MacBook Pro", "MacBook Air", "Dell / HP / Lenovo / ASUS", "Otra Laptop"],
-      issues: ["Pantalla Rota", "Batería", "Teclado / Bisagra", "Puerto USB-C", "Líquido / No Enciende"]
-    },
-    console: {
-      label: "PS5 / Xbox / Switch",
-      sub: "Puerto HDMI · Calentamiento",
-      turnaround: "Reparación de precisión en banco — entrega rápida",
-      models: ["PlayStation 5 (PS5)", "Xbox Series X / S", "Nintendo Switch / OLED", "PS4 / Xbox One"],
-      issues: ["Puerto HDMI / Sin Señal", "Limpieza / Sobrecalentamiento", "No Enciende", "Diagnóstico Gratis"]
-    },
-    microsoldering: {
-      label: "Micro-Soldadura",
-      sub: "Placa Base · Agua · Datos",
-      turnaround: "Diagnóstico de placa con microscopio el mismo día",
-      models: ["Placa de iPhone", "Placa de MacBook", "Placa de iPad", "Placa de PS5 / Consola"],
-      issues: ["No Enciende / Corto en Placa", "Daño por Agua", "Recuperación de Datos", "Reparación de IC / Conector"]
-    }
-  };
-
-  function initEstimator(root, attr) {
-    const isEs = root.dataset.lang === "es";
-    const catalog = isEs ? CATALOG_ES : CATALOG_EN;
-    const defaultDevice = root.dataset.defaultDevice || "iphone";
-    const defaultIssueHint = (root.dataset.defaultIssue || "").trim().toLowerCase();
-
-    const state = {
-      device: catalog[defaultDevice] ? defaultDevice : "iphone",
-      model: "",
-      issue: "",
-      mode: isEs ? "Visita al Laboratorio (12250 NW 7th Ave)" : "Walk-In Lab (12250 NW 7th Ave)"
-    };
-
-    const deviceGrid = root.querySelector("[data-device-grid]");
-    const modelSelect = root.querySelector("[data-model-select]");
-    const issueChips = root.querySelector("[data-issue-chips]");
-    const modeBtns = root.querySelectorAll("[data-mode-btn]");
-    const form = root.querySelector("[data-quote-form]");
-    const confirmBox = root.querySelector("[data-confirm-box]");
-    const stepBadges = root.querySelectorAll("[data-step-badge]");
-
-    const sumDevice = root.querySelector("[data-sum-device]");
-    const sumModel = root.querySelector("[data-sum-model]");
-    const sumIssue = root.querySelector("[data-sum-issue]");
-    const sumTurnaround = root.querySelector("[data-sum-turnaround]");
-    const sumMode = root.querySelector("[data-sum-mode]");
-    const smsBtn = root.querySelector("[data-sms-link]");
-
-    let usedInitialIssueHint = false;
-
-    function buildSmsHref(refId, customerName) {
-      const prefix = customerName
-        ? (isEs ? "Hola United Phone Lab, soy " + customerName + ". " : "Hi United Phone Lab, this is " + customerName + ". ")
-        : (isEs ? "Hola United Phone Lab, " : "Hi United Phone Lab, ");
-      const core = isEs
-        ? "necesito cotización gratis: " + state.model + " - " + state.issue + " (" + state.mode + ")"
-        : "I need a free repair quote: " + state.model + " - " + state.issue + " (" + state.mode + ")";
-      const msg = prefix + core + formatAttrSmsTag(attr, refId);
-      return "sms:+17865752629?&body=" + encodeURIComponent(msg);
-    }
-
-    function renderDevices() {
-      deviceGrid.innerHTML = "";
-      Object.entries(catalog).forEach(([key, item]) => {
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "device-btn" + (state.device === key ? " selected" : "");
-        btn.dataset.device = key;
-        btn.innerHTML = "<strong>" + item.label + "</strong><span>" + item.sub + "</span>";
-        btn.addEventListener("click", () => {
-          state.device = key;
-          renderDevices();
-          renderModelsAndIssues();
-          updateSummary();
-        });
-        deviceGrid.appendChild(btn);
-      });
-    }
-
-    function renderModelsAndIssues() {
-      const item = catalog[state.device];
-      modelSelect.innerHTML = "";
-      item.models.forEach((m, idx) => {
-        const opt = document.createElement("option");
-        opt.value = m;
-        opt.textContent = m;
-        if (idx === 0) state.model = m;
-        modelSelect.appendChild(opt);
-      });
-
-      issueChips.innerHTML = "";
-      let selectedIdx = 0;
-      if (!usedInitialIssueHint && defaultIssueHint) {
-        const found = item.issues.findIndex((iss) => iss.toLowerCase().includes(defaultIssueHint));
-        if (found >= 0) selectedIdx = found;
-        usedInitialIssueHint = true;
-      }
-      state.issue = item.issues[selectedIdx];
-      item.issues.forEach((iss, idx) => {
-        const chip = document.createElement("button");
-        chip.type = "button";
-        chip.className = "chip-btn" + (idx === selectedIdx ? " selected" : "");
-        chip.textContent = iss;
-        chip.addEventListener("click", () => {
-          state.issue = iss;
-          issueChips.querySelectorAll(".chip-btn").forEach((c) => c.classList.remove("selected"));
-          chip.classList.add("selected");
-          updateSummary();
-        });
-        issueChips.appendChild(chip);
-      });
-    }
-
-    function updateSummary() {
-      const item = catalog[state.device];
-      if (sumDevice) sumDevice.textContent = item.label;
-      if (sumModel) sumModel.textContent = state.model;
-      if (sumIssue) sumIssue.textContent = state.issue;
-      if (sumTurnaround) sumTurnaround.textContent = item.turnaround;
-      if (sumMode) sumMode.textContent = state.mode;
-
-      if (smsBtn) {
-        smsBtn.href = buildSmsHref("", "");
-      }
-
-      if (stepBadges.length >= 2) {
-        stepBadges[0].classList.add("is-done");
-        stepBadges[1].classList.add("is-active");
-      }
-    }
-
-    modelSelect.addEventListener("change", () => {
-      state.model = modelSelect.value;
-      updateSummary();
+  function fireFormConversion(phoneE164) {
+    if (formConversionFired) return;
+    formConversionFired = true;
+    if (typeof window.gtag !== "function") return;
+    window.gtag("set", "user_data", { phone_number: phoneE164 });
+    window.gtag("event", "conversion", {
+      send_to: cfg.formConversionId || "AW-18084423908/ByqUCKX3yuccEOTRqa9D",
+      user_data: { phone_number: phoneE164 }
     });
-
-    modeBtns.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        modeBtns.forEach((b) => b.classList.remove("selected"));
-        btn.classList.add("selected");
-        state.mode = btn.dataset.modeValue || btn.textContent.trim();
-        updateSummary();
-      });
-    });
-
-    if (form && confirmBox) {
-      form.addEventListener("submit", (e) => {
-        e.preventDefault();
-        const nameInput = form.querySelector('input[name="name"]');
-        const phoneInput = form.querySelector('input[name="phone"]');
-        const name = (nameInput?.value || "").trim() || (isEs ? "Cliente" : "Guest");
-        const phone = (phoneInput?.value || "").trim();
-        const refId = "UPL-" + Math.floor(100000 + Math.random() * 900000);
-
-        const refEl = confirmBox.querySelector("[data-confirm-ref]");
-        const detailEl = confirmBox.querySelector("[data-confirm-detail]");
-        if (refEl) refEl.textContent = refId;
-        if (detailEl) {
-          detailEl.textContent =
-            name + (phone ? " (" + phone + ")" : "") + " · " + state.model + " — " + state.issue + " · " + state.mode;
-        }
-
-        let attrEl = confirmBox.querySelector("[data-confirm-attr]");
-        if (!attrEl) {
-          attrEl = document.createElement("div");
-          attrEl.className = "confirm-attr";
-          attrEl.setAttribute("data-confirm-attr", "");
-          confirmBox.appendChild(attrEl);
-        }
-        attrEl.textContent = (isEs ? "Atribución OCI: " : "OCI Attribution: ") + formatAttrDisplay(attr, isEs);
-
-        let smsConfirmLink = confirmBox.querySelector("[data-confirm-sms]");
-        if (!smsConfirmLink) {
-          const actionsWrap = document.createElement("div");
-          actionsWrap.className = "confirm-actions";
-          smsConfirmLink = document.createElement("a");
-          smsConfirmLink.className = "btn btn-dark btn-sm";
-          smsConfirmLink.setAttribute("data-confirm-sms", "");
-          smsConfirmLink.textContent = isEs ? "Enviar Ticket por SMS 24/7" : "Text This Ticket 24/7";
-          if (!confirmBox.querySelector('a[href^="tel:"]')) {
-            const callLink = document.createElement("a");
-            callLink.className = "btn btn-primary btn-sm";
-            callLink.href = "tel:+17865752629";
-            callLink.textContent = isEs ? "Llamar Ahora: (786) 575-2629" : "Call Now: (786) 575-2629";
-            actionsWrap.appendChild(callLink);
-          }
-          actionsWrap.appendChild(smsConfirmLink);
-          confirmBox.appendChild(actionsWrap);
-        }
-        smsConfirmLink.href = buildSmsHref(refId, name);
-
-        confirmBox.classList.add("is-visible");
-        if (stepBadges.length >= 3) {
-          stepBadges[1].classList.remove("is-active");
-          stepBadges[1].classList.add("is-done");
-          stepBadges[2].classList.add("is-active");
-        }
-        confirmBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
-      });
-    }
-
-    renderDevices();
-    renderModelsAndIssues();
-    updateSummary();
   }
 
-  function initTabs() {
-    document.querySelectorAll("[data-tabs]").forEach((group) => {
-      const btns = Array.from(group.querySelectorAll("[data-tab-target]")).filter(
-        (el) => el.closest("[data-tabs]") === group
+  function setStatus(box, kind, html) {
+    if (!box) return;
+    box.className = "form-status is-visible is-" + kind;
+    box.innerHTML = html;
+    applyPhoneSwap(activePhone().display, activePhone().tel);
+  }
+
+  function fallbackMessage(isEs, smsBody) {
+    var phone = activePhone();
+    var callLabel = isEs ? "Llamar " : "Call ";
+    var textLabel = isEs ? "Enviar SMS" : "Send a text";
+    var lead = isEs
+      ? "No pudimos enviar tu solicitud en este momento. Llama o envía un mensaje de texto y te ayudamos."
+      : "We could not send your request right now. Please call or text and we will help you.";
+    return (
+      "<p>" +
+      lead +
+      "</p>" +
+      '<div class="form-status-actions">' +
+      '<a class="btn btn-primary btn-sm" href="tel:' +
+      phone.tel +
+      '">' +
+      callLabel +
+      '<span data-phone-display>' +
+      escapeHtml(phone.display) +
+      "</span></a>" +
+      '<a class="btn btn-dark btn-sm" data-fallback-sms href="' +
+      smsHref(smsBody) +
+      '">' +
+      textLabel +
+      "</a>" +
+      "</div>"
+    );
+  }
+
+  function successMessage(isEs, name) {
+    var phone = activePhone();
+    var safeName = escapeHtml(name);
+    var callLine = isEs
+      ? "Si necesitas ayuda ahora, llama al "
+      : "If you need help now, call ";
+    var thanks = isEs
+      ? "Gracias" + (safeName ? ", " + safeName : "") + ". Recibimos tu solicitud. Te contactaremos al número que enviaste. "
+      : "Thanks" + (safeName ? ", " + safeName : "") + ". We received your request and will contact you at the number you sent. ";
+    return (
+      "<p>" +
+      thanks +
+      callLine +
+      '<a href="tel:' +
+      phone.tel +
+      '"><span data-phone-display>' +
+      escapeHtml(phone.display) +
+      "</span></a>.</p>"
+    );
+  }
+
+  function buildSmsBody(isEs, data) {
+    if (isEs) {
+      return (
+        "Hola United Phone Lab, soy " +
+        (data.name || "") +
+        ". Necesito cotización: " +
+        (data.device || "") +
+        " " +
+        (data.model || "") +
+        " — " +
+        (data.issue || "") +
+        ". Tel: " +
+        (data.phone || "")
       );
-      const panels = Array.from(group.querySelectorAll("[data-tab-panel]")).filter(
-        (el) => el.closest("[data-tabs]") === group
-      );
-      btns.forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const target = btn.dataset.tabTarget;
-          btns.forEach((b) => {
-            b.classList.toggle("is-active", b === btn);
-            b.setAttribute("aria-selected", b === btn ? "true" : "false");
-          });
-          panels.forEach((p) => {
-            p.classList.toggle("is-active", p.dataset.tabPanel === target);
-          });
+    }
+    return (
+      "Hi United Phone Lab, this is " +
+      (data.name || "") +
+      ". I need a quote: " +
+      (data.device || "") +
+      " " +
+      (data.model || "") +
+      " — " +
+      (data.issue || "") +
+      ". Phone: " +
+      (data.phone || "")
+    );
+  }
+
+  function isAppsScriptEndpoint(endpoint) {
+    try {
+      var host = new URL(endpoint, window.location.href).hostname;
+      return host === "script.google.com" || host.slice(-18) === ".script.google.com";
+    } catch (_) {
+      return /script\.google\.com/i.test(endpoint);
+    }
+  }
+
+  async function postLead(endpoint, payload) {
+    var controller = typeof AbortController === "function" ? new AbortController() : null;
+    var timer = setTimeout(function () {
+      if (controller) controller.abort();
+    }, LEAD_TIMEOUT_MS);
+
+    try {
+      var res = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": isAppsScriptEndpoint(endpoint)
+            ? "text/plain;charset=utf-8"
+            : "application/json"
+        },
+        body: JSON.stringify(payload),
+        mode: "cors",
+        credentials: "omit",
+        signal: controller ? controller.signal : undefined
+      });
+      if (!res.ok) throw new Error("bad_status");
+      var text = await res.text();
+      var json;
+      try {
+        json = JSON.parse(text);
+      } catch (_) {
+        throw new Error("non_json");
+      }
+      if (!json || (json.ok !== true && json.success !== true)) {
+        throw new Error("rejected");
+      }
+      return true;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function readForm(form) {
+    var data = {};
+    $all("input, select, textarea", form).forEach(function (el) {
+      if (!el.name) return;
+      if (el.type === "checkbox") data[el.name] = el.checked;
+      else data[el.name] = (el.value || "").trim();
+    });
+    return data;
+  }
+
+  function initIssueChips(form) {
+    var chips = $all("[data-issue-chip]", form);
+    var issueField = form.querySelector('[name="issue"]');
+    if (!chips.length || !issueField) return;
+    chips.forEach(function (chip) {
+      chip.addEventListener("click", function () {
+        chips.forEach(function (c) {
+          c.classList.remove("selected");
         });
+        chip.classList.add("selected");
+        issueField.value = chip.getAttribute("data-issue-chip") || chip.textContent.trim();
+        issueField.dispatchEvent(new Event("change", { bubbles: true }));
       });
     });
   }
 
-  document.addEventListener("DOMContentLoaded", () => {
-    const attr = captureAttribution();
-    document.querySelectorAll("[data-estimator]").forEach((root) => initEstimator(root, attr));
-    initTabs();
+  function initQuoteForm(form, attr) {
+    var isEs = form.getAttribute("data-lang") === "es" || document.documentElement.lang === "es";
+    var status = form.parentNode.querySelector("[data-form-status]");
+    var submitBtn = form.querySelector('[type="submit"]');
+    var smsLink = form.querySelector("[data-sms-link]");
+    var modelField = form.querySelector('[name="model"]');
+    var modelRequired = !modelField || modelField.required;
+
+    initIssueChips(form);
+
+    function currentDraft() {
+      var raw = readForm(form);
+      return {
+        name: raw.name || "",
+        phone: raw.phone || "",
+        device: raw.device || form.getAttribute("data-default-device") || "",
+        model: raw.model || "",
+        issue: raw.issue || "",
+        service_option: raw.service_option || ""
+      };
+    }
+
+    function refreshSms() {
+      if (!smsLink) return;
+      smsLink.setAttribute("href", smsHref(buildSmsBody(isEs, currentDraft())));
+    }
+
+    form.addEventListener("input", refreshSms);
+    form.addEventListener("change", refreshSms);
+    refreshSms();
+
+    form.addEventListener("submit", async function (e) {
+      e.preventDefault();
+      var raw = readForm(form);
+      var phone = normalizePhone(raw.phone);
+      var draft = currentDraft();
+      var smsBody = buildSmsBody(isEs, {
+        name: draft.name,
+        phone: phone ? phone.display : draft.phone,
+        device: draft.device,
+        model: draft.model,
+        issue: draft.issue
+      });
+
+      if (raw.company_website) {
+        setStatus(status, "error", fallbackMessage(isEs, smsBody));
+        return;
+      }
+
+      if (!draft.name) {
+        setStatus(status, "error", "<p>" + (isEs ? "Escribe tu nombre." : "Please enter your name.") + "</p>");
+        return;
+      }
+
+      if (!phone) {
+        setStatus(
+          status,
+          "error",
+          "<p>" +
+            (isEs
+              ? "Escribe un número de teléfono válido de 10 dígitos."
+              : "Please enter a valid 10-digit phone number.") +
+            "</p>"
+        );
+        return;
+      }
+
+      if (!draft.device || !draft.model || !draft.issue) {
+        setStatus(
+          status,
+          "error",
+          "<p>" +
+            (isEs
+              ? "Completa el dispositivo, modelo y qué le pasa."
+              : "Please complete the device, model, and what's wrong.") +
+            "</p>"
+        );
+        return;
+      }
+
+      var payload = {
+        name: draft.name,
+        phone: phone.e164,
+        phone_display: phone.display,
+        device: draft.device,
+        model: draft.model,
+        issue: draft.issue,
+        service_option: draft.service_option || "",
+        page: currentPagePath(),
+        landing_page: attr.landing_page || currentPagePath(),
+        gclid: attr.gclid || "",
+        gbraid: attr.gbraid || "",
+        wbraid: attr.wbraid || "",
+        utm_source: attr.utm_source || "",
+        utm_medium: attr.utm_medium || "",
+        utm_campaign: attr.utm_campaign || "",
+        utm_term: attr.utm_term || "",
+        utm_content: attr.utm_content || "",
+        submitted_at: new Date().toISOString(),
+        language: isEs ? "es" : "en"
+      };
+
+      var endpoint = String(cfg.leadEndpoint || "").trim();
+      if (!endpoint) {
+        setStatus(status, "error", fallbackMessage(isEs, smsBody));
+        return;
+      }
+
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.dataset.originalLabel = submitBtn.textContent;
+        submitBtn.textContent = isEs ? "Enviando…" : "Sending…";
+      }
+      setStatus(status, "pending", "<p>" + (isEs ? "Enviando tu solicitud…" : "Sending your request…") + "</p>");
+
+      try {
+        await postLead(endpoint, payload);
+        fireFormConversion(phone.e164);
+        setStatus(status, "success", successMessage(isEs, draft.name));
+        form.reset();
+        var deviceField = form.querySelector('[name="device"]');
+        var defaultDevice = form.getAttribute("data-default-device") || "";
+        if (deviceField && defaultDevice) {
+          deviceField.value = defaultDevice;
+        }
+        var modelField = form.querySelector('[name="model"]');
+        if (modelField && modelField.defaultValue) {
+          modelField.value = modelField.defaultValue;
+        }
+        refreshSms();
+      } catch (_) {
+        setStatus(status, "error", fallbackMessage(isEs, smsBody));
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = submitBtn.dataset.originalLabel || submitBtn.textContent;
+        }
+      }
+    });
+  }
+
+  function ga4Id() {
+    var id = String(cfg.ga4MeasurementId || "").trim();
+    return id.indexOf("G-") === 0 ? id : "";
+  }
+
+  function maybeLoadGa4() {
+    var id = ga4Id();
+    if (!id || typeof window.gtag !== "function") return;
+    window.gtag("config", id);
+  }
+
+  function trackTextClick(href) {
+    var id = ga4Id();
+    if (!id || typeof window.gtag !== "function") return;
+    window.gtag("event", "text_click", {
+      send_to: id,
+      link_url: href || "",
+      page_path: currentPagePath()
+    });
+  }
+
+  document.addEventListener("DOMContentLoaded", function () {
+    maybeLoadGa4();
+    lockSmsLinks();
+    document.addEventListener("click", function (e) {
+      var link = e.target.closest && e.target.closest('a[href^="sms:"]');
+      if (!link) return;
+      trackTextClick(link.getAttribute("href") || "");
+    });
+    var attr = captureAttribution();
+    $all("[data-quote-form]").forEach(function (form) {
+      initQuoteForm(form, attr);
+    });
+    $all("[data-year]").forEach(function (el) {
+      el.textContent = String(new Date().getFullYear());
+    });
   });
 })();
