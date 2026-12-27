@@ -3,6 +3,7 @@
   var cfg = window.UPL_CONFIG || {};
   var PHONE_DISPLAY = cfg.phoneDisplay || "(786) 575-2629";
   var PHONE_TEL = cfg.phoneTel || "+17865752629";
+  var SMS_NUMBER = "+17865752629";
   var ATTR_KEY = "upl_attribution";
   var ATTR_PARAMS = [
     "gclid",
@@ -14,6 +15,7 @@
     "utm_term",
     "utm_content"
   ];
+  var LEAD_TIMEOUT_MS = 12000;
   var formConversionFired = false;
 
   function $(sel, root) {
@@ -28,6 +30,15 @@
     return String(value || "").replace(/\D/g, "");
   }
 
+  function escapeHtml(value) {
+    return String(value || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
   function normalizePhone(value) {
     var digits = digitsOnly(value);
     if (digits.length === 11 && digits.charAt(0) === "1") digits = digits.slice(1);
@@ -38,6 +49,19 @@
       national: digits,
       display: "(" + digits.slice(0, 3) + ") " + digits.slice(3, 6) + "-" + digits.slice(6)
     };
+  }
+
+  function activePhone() {
+    return window.UPL_ACTIVE_PHONE || { display: PHONE_DISPLAY, tel: PHONE_TEL };
+  }
+
+  function lockSmsLinks() {
+    $all('a[href^="sms:"]').forEach(function (el) {
+      var href = el.getAttribute("href") || "";
+      var queryIndex = href.indexOf("?");
+      var query = queryIndex >= 0 ? href.slice(queryIndex) : "";
+      el.setAttribute("href", "sms:" + SMS_NUMBER + query);
+    });
   }
 
   function applyPhoneSwap(formatted, mobile) {
@@ -54,6 +78,7 @@
     $all('a[href^="tel:"]').forEach(function (el) {
       el.setAttribute("href", "tel:" + tel);
     });
+    lockSmsLinks();
     window.UPL_ACTIVE_PHONE = { display: display, tel: tel };
   }
 
@@ -109,9 +134,7 @@
   }
 
   function smsHref(body) {
-    var tel = (window.UPL_ACTIVE_PHONE && window.UPL_ACTIVE_PHONE.tel) || PHONE_TEL;
-    var smsNumber = tel.replace(/[^\d+]/g, "");
-    return "sms:" + smsNumber + "?&body=" + encodeURIComponent(body || "");
+    return "sms:" + SMS_NUMBER + "?&body=" + encodeURIComponent(body || "");
   }
 
   function fireFormConversion(phoneE164) {
@@ -129,9 +152,11 @@
     if (!box) return;
     box.className = "form-status is-visible is-" + kind;
     box.innerHTML = html;
+    applyPhoneSwap(activePhone().display, activePhone().tel);
   }
 
   function fallbackMessage(isEs, smsBody) {
+    var phone = activePhone();
     var callLabel = isEs ? "Llamar " : "Call ";
     var textLabel = isEs ? "Enviar SMS" : "Send a text";
     var lead = isEs
@@ -143,11 +168,12 @@
       "</p>" +
       '<div class="form-status-actions">' +
       '<a class="btn btn-primary btn-sm" href="tel:' +
-      ((window.UPL_ACTIVE_PHONE && window.UPL_ACTIVE_PHONE.tel) || PHONE_TEL) +
+      phone.tel +
       '">' +
       callLabel +
-      ((window.UPL_ACTIVE_PHONE && window.UPL_ACTIVE_PHONE.display) || PHONE_DISPLAY) +
-      "</a>" +
+      '<span data-phone-display>' +
+      escapeHtml(phone.display) +
+      "</span></a>" +
       '<a class="btn btn-dark btn-sm" data-fallback-sms href="' +
       smsHref(smsBody) +
       '">' +
@@ -158,24 +184,22 @@
   }
 
   function successMessage(isEs, name) {
-    if (isEs) {
-      return (
-        "<p>Gracias" +
-        (name ? ", " + name : "") +
-        ". Recibimos tu solicitud. Te contactaremos al número que enviaste. Si necesitas ayuda ahora, llama al <a href=\"tel:" +
-        PHONE_TEL +
-        '"><span data-phone-display>' +
-        PHONE_DISPLAY +
-        "</span></a>.</p>"
-      );
-    }
+    var phone = activePhone();
+    var safeName = escapeHtml(name);
+    var callLine = isEs
+      ? "Si necesitas ayuda ahora, llama al "
+      : "If you need help now, call ";
+    var thanks = isEs
+      ? "Gracias" + (safeName ? ", " + safeName : "") + ". Recibimos tu solicitud. Te contactaremos al número que enviaste. "
+      : "Thanks" + (safeName ? ", " + safeName : "") + ". We received your request and will contact you at the number you sent. ";
     return (
-      "<p>Thanks" +
-      (name ? ", " + name : "") +
-      ". We received your request and will contact you at the number you sent. If you need help now, call <a href=\"tel:" +
-      PHONE_TEL +
+      "<p>" +
+      thanks +
+      callLine +
+      '<a href="tel:' +
+      phone.tel +
       '"><span data-phone-display>' +
-      PHONE_DISPLAY +
+      escapeHtml(phone.display) +
       "</span></a>.</p>"
     );
   }
@@ -209,41 +233,49 @@
     );
   }
 
-  async function postLead(endpoint, payload) {
-    var body = JSON.stringify(payload);
-    var attempts = [
-      { headers: { "Content-Type": "application/json" } },
-      { headers: { "Content-Type": "text/plain;charset=utf-8" } }
-    ];
-    var lastError = null;
-    for (var i = 0; i < attempts.length; i++) {
-      try {
-        var res = await fetch(endpoint, {
-          method: "POST",
-          headers: attempts[i].headers,
-          body: body,
-          mode: "cors",
-          credentials: "omit"
-        });
-        if (!res.ok) {
-          lastError = new Error("bad_status");
-          continue;
-        }
-        var text = await res.text();
-        if (!text) return true;
-        try {
-          var json = JSON.parse(text);
-          if (json && (json.ok === false || json.success === false)) {
-            lastError = new Error("rejected");
-            continue;
-          }
-        } catch (_) {}
-        return true;
-      } catch (err) {
-        lastError = err;
-      }
+  function isAppsScriptEndpoint(endpoint) {
+    try {
+      var host = new URL(endpoint, window.location.href).hostname;
+      return host === "script.google.com" || host.slice(-18) === ".script.google.com";
+    } catch (_) {
+      return /script\.google\.com/i.test(endpoint);
     }
-    throw lastError || new Error("delivery_failed");
+  }
+
+  async function postLead(endpoint, payload) {
+    var controller = typeof AbortController === "function" ? new AbortController() : null;
+    var timer = setTimeout(function () {
+      if (controller) controller.abort();
+    }, LEAD_TIMEOUT_MS);
+
+    try {
+      var res = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": isAppsScriptEndpoint(endpoint)
+            ? "text/plain;charset=utf-8"
+            : "application/json"
+        },
+        body: JSON.stringify(payload),
+        mode: "cors",
+        credentials: "omit",
+        signal: controller ? controller.signal : undefined
+      });
+      if (!res.ok) throw new Error("bad_status");
+      var text = await res.text();
+      var json;
+      try {
+        json = JSON.parse(text);
+      } catch (_) {
+        throw new Error("non_json");
+      }
+      if (!json || (json.ok !== true && json.success !== true)) {
+        throw new Error("rejected");
+      }
+      return true;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   function readForm(form) {
@@ -256,11 +288,31 @@
     return data;
   }
 
+  function initIssueChips(form) {
+    var chips = $all("[data-issue-chip]", form);
+    var issueField = form.querySelector('[name="issue"]');
+    if (!chips.length || !issueField) return;
+    chips.forEach(function (chip) {
+      chip.addEventListener("click", function () {
+        chips.forEach(function (c) {
+          c.classList.remove("selected");
+        });
+        chip.classList.add("selected");
+        issueField.value = chip.getAttribute("data-issue-chip") || chip.textContent.trim();
+        issueField.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    });
+  }
+
   function initQuoteForm(form, attr) {
     var isEs = form.getAttribute("data-lang") === "es" || document.documentElement.lang === "es";
-    var status = form.parentNode.querySelector("[data-form-status]") || $( "[data-form-status]", form.parentNode);
+    var status = form.parentNode.querySelector("[data-form-status]");
     var submitBtn = form.querySelector('[type="submit"]');
     var smsLink = form.querySelector("[data-sms-link]");
+    var modelField = form.querySelector('[name="model"]');
+    var modelRequired = !modelField || modelField.required;
+
+    initIssueChips(form);
 
     function currentDraft() {
       var raw = readForm(form);
@@ -302,11 +354,7 @@
       }
 
       if (!draft.name) {
-        setStatus(
-          status,
-          "error",
-          "<p>" + (isEs ? "Escribe tu nombre." : "Please enter your name.") + "</p>"
-        );
+        setStatus(status, "error", "<p>" + (isEs ? "Escribe tu nombre." : "Please enter your name.") + "</p>");
         return;
       }
 
@@ -323,14 +371,14 @@
         return;
       }
 
-      if (!draft.device || !draft.model || !draft.issue) {
+      if (!draft.device || !draft.issue || (modelRequired && !draft.model)) {
         setStatus(
           status,
           "error",
           "<p>" +
             (isEs
-              ? "Completa el dispositivo, modelo y problema."
-              : "Please complete the device, model, and issue.") +
+              ? "Elige el problema a reparar."
+              : "Please choose what needs repair.") +
             "</p>"
         );
         return;
@@ -380,6 +428,9 @@
         if (deviceField && form.getAttribute("data-default-device")) {
           deviceField.value = form.getAttribute("data-default-device");
         }
+        $all("[data-issue-chip]", form).forEach(function (chip) {
+          chip.classList.remove("selected");
+        });
         refreshSms();
       } catch (_) {
         setStatus(status, "error", fallbackMessage(isEs, smsBody));
@@ -402,6 +453,7 @@
 
   document.addEventListener("DOMContentLoaded", function () {
     maybeLoadGa4();
+    lockSmsLinks();
     var attr = captureAttribution();
     $all("[data-quote-form]").forEach(function (form) {
       initQuoteForm(form, attr);
