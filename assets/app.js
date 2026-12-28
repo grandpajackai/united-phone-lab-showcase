@@ -137,14 +137,12 @@
     return "sms:" + SMS_NUMBER + "?&body=" + encodeURIComponent(body || "");
   }
 
-  function fireFormConversion(phoneE164) {
+  function fireFormConversion() {
     if (formConversionFired) return;
     formConversionFired = true;
     if (typeof window.gtag !== "function") return;
-    window.gtag("set", "user_data", { phone_number: phoneE164 });
     window.gtag("event", "conversion", {
-      send_to: cfg.formConversionId || "AW-18084423908/ByqUCKX3yuccEOTRqa9D",
-      user_data: { phone_number: phoneE164 }
+      send_to: cfg.formConversionId || "AW-18084423908/ByqUCKX3yuccEOTRqa9D"
     });
   }
 
@@ -205,15 +203,16 @@
   }
 
   function buildSmsBody(isEs, data) {
+    data = data || {};
     if (isEs) {
       return (
         "Hola United Phone Lab, soy " +
         (data.name || "") +
-        ". Necesito cotización: " +
+        ". Dispositivo: " +
         (data.device || "") +
         " " +
         (data.model || "") +
-        " — " +
+        ". Problema: " +
         (data.issue || "") +
         ". Tel: " +
         (data.phone || "")
@@ -222,11 +221,11 @@
     return (
       "Hi United Phone Lab, this is " +
       (data.name || "") +
-      ". I need a quote: " +
+      ". Device: " +
       (data.device || "") +
       " " +
       (data.model || "") +
-      " — " +
+      ". Issue: " +
       (data.issue || "") +
       ". Phone: " +
       (data.phone || "")
@@ -371,14 +370,14 @@
         return;
       }
 
-      if (!draft.device || !draft.model || !draft.issue) {
+      if (!draft.device || !draft.issue) {
         setStatus(
           status,
           "error",
           "<p>" +
             (isEs
-              ? "Completa el dispositivo, modelo y qué le pasa."
-              : "Please complete the device, model, and what's wrong.") +
+              ? "Completa qué le pasa al dispositivo."
+              : "Please complete what's wrong.") +
             "</p>"
         );
         return;
@@ -421,7 +420,7 @@
 
       try {
         await postLead(endpoint, payload);
-        fireFormConversion(phone.e164);
+        fireFormConversion();
         setStatus(status, "success", successMessage(isEs, draft.name));
         form.reset();
         var deviceField = form.querySelector('[name="device"]');
@@ -456,12 +455,18 @@
     window.gtag("config", id);
   }
 
+  function smsHrefWithoutQuery(href) {
+    var value = String(href || "");
+    var queryIndex = value.indexOf("?");
+    return queryIndex >= 0 ? value.slice(0, queryIndex) : value;
+  }
+
   function trackTextClick(href) {
     var id = ga4Id();
     if (!id || typeof window.gtag !== "function") return;
     window.gtag("event", "text_click", {
       send_to: id,
-      link_url: href || "",
+      link_url: smsHrefWithoutQuery(href),
       page_path: currentPagePath()
     });
   }
