@@ -202,6 +202,19 @@
     );
   }
 
+  function spanishDeviceLabel(device) {
+    var value = String(device || "").trim();
+    var labels = {
+      Phone: "Teléfono",
+      Tablet: "Tableta",
+      "Gaming console": "Consola",
+      Laptop: "Laptop",
+      Other: "Otro",
+      Device: "Dispositivo"
+    };
+    return labels[value] || value;
+  }
+
   function buildSmsBody(isEs, data) {
     data = data || {};
     if (isEs) {
@@ -209,7 +222,7 @@
         "Hola United Phone Lab, soy " +
         (data.name || "") +
         ". Dispositivo: " +
-        (data.device || "") +
+        spanishDeviceLabel(data.device) +
         " " +
         (data.model || "") +
         ". Problema: " +
