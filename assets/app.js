@@ -202,10 +202,34 @@
     );
   }
 
-  function buildSmsBody(isEs) {
-    return isEs
-      ? "Hola United Phone Lab, necesito ayuda con mi dispositivo."
-      : "Hi United Phone Lab, I need help with my device.";
+  function buildSmsBody(isEs, data) {
+    data = data || {};
+    if (isEs) {
+      return (
+        "Hola United Phone Lab, soy " +
+        (data.name || "") +
+        ". Dispositivo: " +
+        (data.device || "") +
+        " " +
+        (data.model || "") +
+        ". Problema: " +
+        (data.issue || "") +
+        ". Tel: " +
+        (data.phone || "")
+      );
+    }
+    return (
+      "Hi United Phone Lab, this is " +
+      (data.name || "") +
+      ". Device: " +
+      (data.device || "") +
+      " " +
+      (data.model || "") +
+      ". Issue: " +
+      (data.issue || "") +
+      ". Phone: " +
+      (data.phone || "")
+    );
   }
 
   function isAppsScriptEndpoint(endpoint) {
@@ -303,7 +327,7 @@
 
     function refreshSms() {
       if (!smsLink) return;
-      smsLink.setAttribute("href", smsHref(buildSmsBody(isEs)));
+      smsLink.setAttribute("href", smsHref(buildSmsBody(isEs, currentDraft())));
     }
 
     form.addEventListener("input", refreshSms);
@@ -315,7 +339,13 @@
       var raw = readForm(form);
       var phone = normalizePhone(raw.phone);
       var draft = currentDraft();
-      var smsBody = buildSmsBody(isEs);
+      var smsBody = buildSmsBody(isEs, {
+        name: draft.name,
+        phone: phone ? phone.display : draft.phone,
+        device: draft.device,
+        model: draft.model,
+        issue: draft.issue
+      });
 
       if (raw.company_website) {
         setStatus(status, "error", fallbackMessage(isEs, smsBody));
@@ -425,12 +455,18 @@
     window.gtag("config", id);
   }
 
+  function smsHrefWithoutQuery(href) {
+    var value = String(href || "");
+    var queryIndex = value.indexOf("?");
+    return queryIndex >= 0 ? value.slice(0, queryIndex) : value;
+  }
+
   function trackTextClick(href) {
     var id = ga4Id();
     if (!id || typeof window.gtag !== "function") return;
     window.gtag("event", "text_click", {
       send_to: id,
-      link_url: href || "",
+      link_url: smsHrefWithoutQuery(href),
       page_path: currentPagePath()
     });
   }
