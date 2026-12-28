@@ -133,6 +133,44 @@ button, input, select {
   color: var(--carbon);
 }
 
+.nav-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.nav-toggle-bars {
+  display: grid;
+  gap: 5px;
+  width: 18px;
+}
+
+.nav-toggle-bars span {
+  display: block;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--carbon);
+}
+
+.nav-toggle[aria-expanded="true"] .nav-toggle-bars span:nth-child(1) {
+  transform: translateY(7px) rotate(45deg);
+}
+
+.nav-toggle[aria-expanded="true"] .nav-toggle-bars span:nth-child(2) {
+  opacity: 0;
+}
+
+.nav-toggle[aria-expanded="true"] .nav-toggle-bars span:nth-child(3) {
+  transform: translateY(-7px) rotate(-45deg);
+}
+
 .header-actions {
   display: flex;
   align-items: center;
@@ -1177,7 +1215,33 @@ button, input, select {
   }
   .grid-3, .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .footer-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .nav-links { display: none; }
+  .nav-toggle { display: inline-flex; }
+  .site-header .header-inner { position: relative; }
+  .nav-links {
+    display: none;
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 16px;
+    right: 16px;
+    z-index: 70;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+  }
+  .nav-links.is-open { display: flex; }
+  .nav-links a {
+    padding: 12px 14px;
+    border-radius: 10px;
+  }
+  .nav-links a:hover,
+  .nav-links a.active {
+    background: var(--stone);
+  }
 }
 
 @media (max-width: 680px) {
@@ -1481,11 +1545,19 @@ code {
   font-weight: 600;
   font-size: 0.9rem;
 }
-.lp-repairs {
+.lp-repairs,
+.lp-services {
   display: grid;
   grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
   gap: 24px;
   align-items: start;
+}
+
+.footer-disclaimer {
+  margin: 0 0 8px;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  color: #8A919E;
 }
 .lp-kicker {
   margin: 0 0 8px;
@@ -1534,10 +1606,12 @@ code {
       "form"
       "support";
   }
-  .lp-repairs { grid-template-columns: 1fr; }
+  .lp-repairs,
+  .lp-services { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 680px) {
+  .lp-page { padding-bottom: 96px; }
   .lp-page .hero { padding: 16px 0 20px; }
   .lp-page .hero-ctas { margin-bottom: 14px; }
   .quote-card { padding: 14px; }
