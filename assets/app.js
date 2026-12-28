@@ -370,14 +370,14 @@
         return;
       }
 
-      if (!draft.device || !draft.model || !draft.issue) {
+      if (!draft.device || !draft.issue) {
         setStatus(
           status,
           "error",
           "<p>" +
             (isEs
-              ? "Completa el dispositivo, modelo y qué le pasa."
-              : "Please complete the device, model, and what's wrong.") +
+              ? "Completa qué le pasa al dispositivo."
+              : "Please complete what's wrong.") +
             "</p>"
         );
         return;
