@@ -137,14 +137,12 @@
     return "sms:" + SMS_NUMBER + "?&body=" + encodeURIComponent(body || "");
   }
 
-  function fireFormConversion(phoneE164) {
+  function fireFormConversion() {
     if (formConversionFired) return;
     formConversionFired = true;
     if (typeof window.gtag !== "function") return;
-    window.gtag("set", "user_data", { phone_number: phoneE164 });
     window.gtag("event", "conversion", {
-      send_to: cfg.formConversionId || "AW-18084423908/ByqUCKX3yuccEOTRqa9D",
-      user_data: { phone_number: phoneE164 }
+      send_to: cfg.formConversionId || "AW-18084423908/ByqUCKX3yuccEOTRqa9D"
     });
   }
 
@@ -204,33 +202,10 @@
     );
   }
 
-  function buildSmsBody(isEs, data) {
-    if (isEs) {
-      return (
-        "Hola United Phone Lab, soy " +
-        (data.name || "") +
-        ". Necesito cotización: " +
-        (data.device || "") +
-        " " +
-        (data.model || "") +
-        " — " +
-        (data.issue || "") +
-        ". Tel: " +
-        (data.phone || "")
-      );
-    }
-    return (
-      "Hi United Phone Lab, this is " +
-      (data.name || "") +
-      ". I need a quote: " +
-      (data.device || "") +
-      " " +
-      (data.model || "") +
-      " — " +
-      (data.issue || "") +
-      ". Phone: " +
-      (data.phone || "")
-    );
+  function buildSmsBody(isEs) {
+    return isEs
+      ? "Hola United Phone Lab, necesito ayuda con mi dispositivo."
+      : "Hi United Phone Lab, I need help with my device.";
   }
 
   function isAppsScriptEndpoint(endpoint) {
@@ -328,7 +303,7 @@
 
     function refreshSms() {
       if (!smsLink) return;
-      smsLink.setAttribute("href", smsHref(buildSmsBody(isEs, currentDraft())));
+      smsLink.setAttribute("href", smsHref(buildSmsBody(isEs)));
     }
 
     form.addEventListener("input", refreshSms);
@@ -340,13 +315,7 @@
       var raw = readForm(form);
       var phone = normalizePhone(raw.phone);
       var draft = currentDraft();
-      var smsBody = buildSmsBody(isEs, {
-        name: draft.name,
-        phone: phone ? phone.display : draft.phone,
-        device: draft.device,
-        model: draft.model,
-        issue: draft.issue
-      });
+      var smsBody = buildSmsBody(isEs);
 
       if (raw.company_website) {
         setStatus(status, "error", fallbackMessage(isEs, smsBody));
@@ -421,7 +390,7 @@
 
       try {
         await postLead(endpoint, payload);
-        fireFormConversion(phone.e164);
+        fireFormConversion();
         setStatus(status, "success", successMessage(isEs, draft.name));
         form.reset();
         var deviceField = form.querySelector('[name="device"]');

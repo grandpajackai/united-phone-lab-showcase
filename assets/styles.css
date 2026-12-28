@@ -1,4 +1,4 @@
-/* United Phone Lab — Precision Hardware-Repair Flagship Design System
+/* United Phone Lab — device services design system
    Zero layout shift (CLS 0.000), daylight readability, high-contrast lab palette */
 
 :root {
@@ -482,7 +482,7 @@ button, input, select {
   color: #F4F5F7;
 }
 
-/* Interactive 2-Tap Repair Estimator */
+/* Interactive estimator styles retained for shared layout */
 .estimator-shell {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -1016,6 +1016,34 @@ button, input, select {
   color: #8A919E;
 }
 
+.footer-disclaimer {
+  margin: 16px 0 0;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: #8A919E;
+}
+
+.device-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.device-links a {
+  display: inline-flex;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.device-links a:hover {
+  border-color: var(--carbon);
+}
+
 /* Mobile Sticky Tap-to-Call Bar */
 .mobile-sticky {
   display: none;
@@ -1481,7 +1509,7 @@ code {
   font-weight: 600;
   font-size: 0.9rem;
 }
-.lp-repairs {
+.lp-services {
   display: grid;
   grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
   gap: 24px;
@@ -1534,7 +1562,7 @@ code {
       "form"
       "support";
   }
-  .lp-repairs { grid-template-columns: 1fr; }
+  .lp-services { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 680px) {
